@@ -66,7 +66,6 @@ constexpr double kSidebarRowHeight = 34;
 constexpr double kSidebarRowSpacing = 2;
 constexpr double kSidebarGroupGap = 12;
 constexpr double kSidebarCaptionHeight = 20;
-constexpr double kSidebarIconTile = 24;
 constexpr double kCategoryRowHeight = 64;
 constexpr double kDiskRowHeight = 56;
 constexpr double kFloatingBarHeight = 56;
@@ -82,19 +81,6 @@ double sidebarFontSize()
 {
     // The sidebar text one point below the theme's body size, as Settings.
     return std::max(Theme::current().fontPointSize - 1.0, 1.0) * 4.0 / 3.0;
-}
-
-Color sidebarColorFor(const std::string& key)
-{
-    static const std::map<std::string, uint32_t> colors = {
-        {"overview", 0x1A76FF},         {"kernels", 0x5E6AD2},        {"package-cache", 0x34B4A7},
-        {"unused-packages", 0xFEA042},  {"snaps", 0x8266FF},          {"flatpak", 0xCA64AC},
-        {"journal", 0x418CFF},          {"crashes", 0xFF5C6D},        {"rotated-logs", 0xFE8433},
-        {"thumbnails", 0x2EC347},       {"user-cache", 0x03B4CB},     {"app-caches", 0x8585FC},
-        {"trash", 0x4F596B},
-    };
-    const auto it = colors.find(key);
-    return Color::rgb(it == colors.end() ? 0x1A76FF : it->second);
 }
 
 double pageBottomInset()
@@ -1151,13 +1137,13 @@ public:
     SidebarRow(MainWindow* owner, std::string rowKey, std::string rowTitle, std::string glyph)
         : m_owner(owner)
         , m_key(std::move(rowKey))
-        , m_color(sidebarColorFor(m_key))
-        , icon(addChild<Icon>("sdc-" + (glyph.empty() ? m_key : glyph), 16))
+        , icon(addChild<Icon>("sdc-" + (glyph.empty() ? m_key : glyph), 20))
         , title(addLabel(this, sidebarFontSize(), 400))
     {
         setName("sidebar-" + m_key);
         setCursorShape(CursorShape::Pointer);
-        icon->setColor(ColorRecipe(Color::rgb(0xFFFFFF)));
+        // Plain monochrome line icons, as the sidebar had before.
+        icon->setColor(textAlpha(0.75));
         title->setText(std::move(rowTitle));
         title->setElide(Label::Elide::Right);
         title->setColor(ColorRecipe(ColorId::Text));
@@ -1181,9 +1167,8 @@ protected:
     {
         const double w = geometry().width;
         const double h = geometry().height;
-        const double tileX = (kSidebarIconTile - 16) / 2;
-        icon->setGeometry({tileX, centeredStart(h, 16), 16, 16});
-        const double textX = 5 + kSidebarIconTile + 8;
+        icon->setGeometry({8, centeredStart(h, 20), 20, 20});
+        const double textX = 8 + 20 + 10;
         placeLabel(title, textX, 0, std::max(0.0, w - textX - 10), h);
     }
 
@@ -1197,8 +1182,6 @@ protected:
             painter.fillRoundedRect(rect, theme.mediumRadius, theme.text.withAlpha(m_pressed ? 0.10 : 0.045));
         if (hasVisibleFocus())
             painter.strokeRoundedRect(rect, theme.mediumRadius, theme.highlight, 2);
-        const RectF tile {5, centeredStart(rect.height, kSidebarIconTile), kSidebarIconTile, kSidebarIconTile};
-        painter.fillRoundedRect(tile, 6, LinearGradient::vertical(tile, m_color.lighter(1.15), m_color), themeCorners());
     }
 
     bool acceptsPointer() const override { return true; }
@@ -1247,7 +1230,6 @@ protected:
 private:
     MainWindow* m_owner;
     std::string m_key;
-    Color m_color;
     Icon* icon;
     Label* title;
     bool m_selected = false;

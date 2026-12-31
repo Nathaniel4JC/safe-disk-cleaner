@@ -7,7 +7,7 @@
   confirmation dialog, progress log and toasts are drawn by the Cutefish Toolkit instead of
   Python + GTK 4 + libadwaita.
 - **Cutefish-native window layout**, following Cutefish Settings and Files: a full-height frosted
-  sidebar with the window controls at its top left, grouped navigation with coloured icon tiles
+  sidebar with the window controls at its top left, grouped navigation with monochrome line icons
   ("System" and "Personal"), a draggable sidebar divider, a refresh button in the sidebar's top-right
   corner, the page title and back button in the content header, and `HeaderBackdrop` blur over
   scrolled pages.
