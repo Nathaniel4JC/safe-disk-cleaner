@@ -9,6 +9,7 @@
     <p>
       Safe Disk Cleaner finds wasted space on your Linux system and explains every item in plain
       language: what it is, why it grows, whether it is safe to delete and exactly what will run.
+      This Cutefish edition is a native C++ remake built with the Cutefish Toolkit.
     </p>
     <ul>
       <li>Old kernels (always keeps the running kernel plus a fallback)</li>
@@ -22,17 +23,21 @@
   <screenshots>
     <screenshot type="default">
       <caption>Overview: what can be cleaned, with a checkbox for each category</caption>
-      <image>https://raw.githubusercontent.com/cyb3rl00m/safe-disk-cleaner/main/docs/screenshot.png</image>
+      <image>https://raw.githubusercontent.com/Nathaniel4JC/safe-disk-cleaner/main/docs/screenshot.png</image>
     </screenshot>
   </screenshots>
   <launchable type="desktop-id">io.github.cyb3rl00m.SafeDiskCleaner.desktop</launchable>
-  <url type="homepage">https://github.com/cyb3rl00m/safe-disk-cleaner</url>
-  <url type="bugtracker">https://github.com/cyb3rl00m/safe-disk-cleaner/issues</url>
+  <url type="homepage">https://github.com/Nathaniel4JC/safe-disk-cleaner</url>
+  <url type="bugtracker">https://github.com/Nathaniel4JC/safe-disk-cleaner/issues</url>
   <developer id="io.github.cyb3rl00m">
     <name>cyb3rl00m</name>
   </developer>
+  <contributor>
+    <name>Nathaniel4JC (Cutefish Toolkit remake)</name>
+  </contributor>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="2.0.0" date="2026-12-30"/>
     <release version="1.1.3" date="2026-11-05"/>
     <release version="1.1.2" date="2026-11-03"/>
     <release version="1.1.1" date="2026-10-19"/>

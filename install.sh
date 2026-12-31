@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Installs Safe Disk Cleaner from source into /usr/local (the place for software that does not
-# come from your package manager).
+# Builds and installs Safe Disk Cleaner (Cutefish Toolkit edition) from source into /usr/local.
 #
 #   sudo bash install.sh                  # installs into /usr/local
 #   sudo PREFIX=/opt/sdc bash install.sh  # or somewhere else
 #
-# On Ubuntu/Debian you can use the .deb package from the releases page instead.
+# Requirements: a C++20 compiler, CMake 3.16+, pkexec (polkit) and the Cutefish Toolkit
+# (CutefishToolkit CMake package / cutefish-toolkit).
 set -euo pipefail
 
 APP_ID="io.github.cyb3rl00m.SafeDiskCleaner"
@@ -37,52 +37,48 @@ remove_from() {   # remove an install.sh installation from prefix $1
           "$p/bin/safe-disk-cleaner" \
           "$p/share/applications/$APP_ID.desktop" \
           "$p/share/metainfo/$APP_ID.metainfo.xml" \
+          "$p/share/polkit-1/actions/$APP_ID.policy" \
           "$p/share/icons/hicolor/scalable/apps/$APP_ID.svg" \
           "$p/share/icons/hicolor/256x256/apps/$APP_ID.png"
 }
 
-echo "==> Installing dependencies (GTK 4, libadwaita, Python bindings, pkexec)"
-if [[ "${SKIP_DEPS:-0}" == "1" ]]; then
-    echo "    skipped (SKIP_DEPS=1)"
-elif command -v apt-get >/dev/null; then
-    apt-get install -y python3 python3-gi gir1.2-gtk-4.0 gir1.2-adw-1
-    apt-get install -y pkexec 2>/dev/null || apt-get install -y policykit-1
-elif command -v dnf >/dev/null; then
-    dnf install -y python3 python3-gobject gtk4 libadwaita polkit
-elif command -v pacman >/dev/null; then
-    pacman -S --needed --noconfirm python python-gobject gtk4 libadwaita polkit pacman-contrib
-elif command -v zypper >/dev/null; then
-    zypper --non-interactive install python3-gobject typelib-1_0-Gtk-4_0 typelib-1_0-Adw-1 polkit
-else
-    echo "Unknown package manager: please install Python 3 + PyGObject, GTK 4, libadwaita and polkit yourself."
+if ! command -v cmake >/dev/null; then
+    echo "CMake is required to build Safe Disk Cleaner. Install cmake and a C++20 compiler first."
+    exit 1
 fi
 
-# Version 1.0.0 of this script installed into /usr — move such an install out of the way.
+echo "==> Building Safe Disk Cleaner with the Cutefish Toolkit"
+BUILD="$(mktemp -d)"
+trap 'rm -rf "$BUILD"' EXIT
+if ! cmake -S "$SRC" -B "$BUILD" -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+        -DCMAKE_INSTALL_PREFIX="$PREFIX" -DBUILD_TESTING=OFF; then
+    echo
+    echo "CMake could not find the Cutefish Toolkit (CutefishToolkit)."
+    echo "Install the cutefish-toolkit package (headers, libraries and CMake files) and try again."
+    exit 1
+fi
+cmake --build "$BUILD" -j"$(nproc 2>/dev/null || echo 2)"
+
+# Version 1.0.0 of the original Python installer used /usr; clear that old layout out of the way.
 if [[ "$PREFIX" != "/usr" && -e /usr/lib/safe-disk-cleaner ]]; then
     echo "==> Removing an older Safe Disk Cleaner install from /usr"
     remove_from /usr
 fi
 
-echo "==> Copying files to $PREFIX"
+echo "==> Installing files to $PREFIX"
 remove_from "$PREFIX"
-install -d -m 755 "$PREFIX/lib/safe-disk-cleaner/safe_disk_cleaner"
-install -m 644 "$SRC"/src/safe_disk_cleaner/*.py "$PREFIX/lib/safe-disk-cleaner/safe_disk_cleaner/"
-python3 -m compileall -q "$PREFIX/lib/safe-disk-cleaner" >/dev/null || true
-
-install -D -m 755 "$SRC/helper/safe-disk-cleaner-helper" "$PREFIX/libexec/safe-disk-cleaner-helper"
-install -D -m 755 "$SRC/safe-disk-cleaner"               "$PREFIX/bin/safe-disk-cleaner"
-install -D -m 644 "$SRC/data/$APP_ID.desktop"            "$PREFIX/share/applications/$APP_ID.desktop"
-install -D -m 644 "$SRC/data/$APP_ID.metainfo.xml"       "$PREFIX/share/metainfo/$APP_ID.metainfo.xml"
-install -D -m 644 "$SRC/data/icons/hicolor/scalable/apps/$APP_ID.svg" \
-                  "$PREFIX/share/icons/hicolor/scalable/apps/$APP_ID.svg"
-install -D -m 644 "$SRC/data/icons/hicolor/256x256/apps/$APP_ID.png" \
-                  "$PREFIX/share/icons/hicolor/256x256/apps/$APP_ID.png"
+DESTDIR="" cmake --install "$BUILD" --prefix "$PREFIX"
 
 # The polkit policy names the exact helper path, so point it at this prefix.
 install -d -m 755 "$POLKIT_DIR"
 sed "s#/usr/libexec/safe-disk-cleaner-helper#$PREFIX/libexec/safe-disk-cleaner-helper#" \
     "$SRC/data/$APP_ID.policy" > "$POLKIT_DIR/$APP_ID.policy"
 chmod 644 "$POLKIT_DIR/$APP_ID.policy"
+# polkit only reads /usr/share/polkit-1/actions; keep a copy under another prefix from confusing things.
+if [[ "$PREFIX" != "/usr" ]]; then
+    rm -f "$PREFIX/share/polkit-1/actions/$APP_ID.policy"
+    rmdir -p --ignore-fail-on-non-empty "$PREFIX/share/polkit-1/actions" 2>/dev/null || true
+fi
 
 for dir in "$PREFIX/share/icons/hicolor" /usr/share/icons/hicolor; do
     [[ -f "$dir/icon-theme.cache" ]] && gtk-update-icon-cache -q -t "$dir" 2>/dev/null || true

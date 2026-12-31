@@ -18,7 +18,7 @@ if command -v dpkg-query >/dev/null \
     DEB_INSTALLED=1
 fi
 
-# install.sh uses /usr/local (or $PREFIX); version 1.0.0 of it used /usr.
+# install.sh uses /usr/local (or $PREFIX); the old Python installer also used /usr.
 PREFIXES=(/usr/local /usr)
 [[ -n "${PREFIX:-}" ]] && PREFIXES=("${PREFIX%/}" "${PREFIXES[@]}")
 
@@ -28,12 +28,13 @@ for p in "${PREFIXES[@]}"; do
     if [[ "$p" == "/usr" && $DEB_INSTALLED == 1 ]]; then
         continue
     fi
-    if [[ -e "$p/lib/safe-disk-cleaner" || -e "$p/bin/safe-disk-cleaner" ]]; then
+    if [[ -e "$p/bin/safe-disk-cleaner" || -e "$p/libexec/safe-disk-cleaner-helper" || -e "$p/lib/safe-disk-cleaner" ]]; then
         rm -rf "$p/lib/safe-disk-cleaner"
         rm -f "$p/libexec/safe-disk-cleaner-helper" \
               "$p/bin/safe-disk-cleaner" \
               "$p/share/applications/$APP_ID.desktop" \
               "$p/share/metainfo/$APP_ID.metainfo.xml" \
+              "$p/share/polkit-1/actions/$APP_ID.policy" \
               "$p/share/icons/hicolor/scalable/apps/$APP_ID.svg" \
               "$p/share/icons/hicolor/256x256/apps/$APP_ID.png"
         [[ -f "$p/share/icons/hicolor/icon-theme.cache" ]] && gtk-update-icon-cache -q -t "$p/share/icons/hicolor" 2>/dev/null || true
@@ -42,8 +43,11 @@ for p in "${PREFIXES[@]}"; do
         removed=1
     fi
 done
-if [[ $DEB_INSTALLED == 0 ]]; then
+if [[ $DEB_INSTALLED == 0 && $removed == 1 ]]; then
     rm -f "$POLKIT_FILE"
+elif [[ $DEB_INSTALLED == 0 && -f "$POLKIT_FILE" ]] && grep -q "safe-disk-cleaner-helper" "$POLKIT_FILE" 2>/dev/null; then
+    rm -f "$POLKIT_FILE"
+    removed=1
 fi
 
 if [[ $DEB_INSTALLED == 1 ]]; then

@@ -6,18 +6,19 @@
 
 **See where your disk space went — and understand what is safe to delete.**
 
-[![Release v1.1.3](https://img.shields.io/badge/release-v1.1.3-26a269)](https://github.com/cyb3rl00m/safe-disk-cleaner/releases/latest)
+A native **Cutefish Toolkit** (C++20 / CMake) remake of
+[cyb3rl00m/safe-disk-cleaner](https://github.com/cyb3rl00m/safe-disk-cleaner), for the Cutefish desktop.
+
 [![License: MIT](https://img.shields.io/badge/license-MIT-3584e4)](LICENSE)
 ![Platform](https://img.shields.io/badge/platform-Linux-555555?logo=linux&logoColor=white)
-![GTK 4 + libadwaita](https://img.shields.io/badge/GTK%204-libadwaita-4a86cf?logo=gnome&logoColor=white)
-![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-3776ab?logo=python&logoColor=white)
-[![Made with Claude](https://img.shields.io/badge/made%20with-Claude-d97757)](#credits)
+![Cutefish Toolkit](https://img.shields.io/badge/Cutefish-Toolkit-1a76ff)
+![C++20](https://img.shields.io/badge/C%2B%2B-20-00599c)
 
-[Install](#install) · [What it cleans](#what-it-cleans) · [How it keeps your system safe](#how-it-keeps-your-system-safe) · [FAQ](#faq) · [Credits](#credits) · [Contributing](CONTRIBUTING.md)
+[Install](#install) · [What it cleans](#what-it-cleans) · [How it keeps your system safe](#how-it-keeps-your-system-safe) · [Credits](#credits)
 
 <br>
 
-<img src="docs/screenshot.png" width="860" alt="Safe Disk Cleaner showing 776 MB that could be freed, with a checkbox for each category">
+<img src="docs/screenshot.png" width="860" alt="Safe Disk Cleaner showing what could be freed, with a checkbox for each category">
 
 </div>
 
@@ -29,6 +30,22 @@ long ago. Most cleaners show you a wall of checkboxes and hope you know what the
 
 **Safe Disk Cleaner explains every single item** — what it is, why it grew, whether deleting it is
 safe, and exactly which command will run — and then lets *you* decide.
+
+## A Cutefish remake
+
+This fork keeps the original app's behaviour, explanations and safety rules, but replaces the
+Python / GTK 4 / libadwaita implementation with a native application built on the
+[Cutefish Toolkit](https://github.com/cutefishos/cutefish-toolkit):
+
+| | Original | This fork |
+|---|---|---|
+| Interface | Python + GTK 4 + libadwaita | C++20 + Cutefish Toolkit (`ui::Window`, `ScrollView`, `Label`, `TextArea`, `DialogWindow`, `Toast`…) |
+| Core, scanners, helper rules | Python | C++20 static library (`safe-disk-cleaner-core`) |
+| Root helper | Python script through `pkexec` | Native `safe-disk-cleaner-helper` binary through `pkexec` |
+| Build | `install.sh` / `.deb` / AppImage | CMake + `install.sh` / `.deb` |
+| Tests | `unittest` (safety + attack fuzzing) | CTest: core safety, parser, planning, helper fuzz tests + headless UI test with screenshots |
+
+The original project and its author are credited below. The MIT licence is unchanged.
 
 ## Highlights
 
@@ -44,7 +61,7 @@ safe, and exactly which command will run — and then lets *you* decide.
 - **Stops the problem from coming back.** One click caps the journal size for good, or sets how
   many Snap versions are kept.
 - **Shows real results.** After cleaning it reports how much free space your disks actually gained.
-- **Nothing hidden.** "Show the exact commands" reveals every command before it runs.
+- **Nothing hidden.** The confirmation dialog shows the exact commands before anything runs.
 
 ## What it cleans
 
@@ -71,79 +88,44 @@ safe, and exactly which command will run — and then lets *you* decide.
 
 ## Install
 
-### Ubuntu, Debian, Linux Mint, Pop!_OS — `.deb` package (recommended)
+### From source into `/usr/local` (Cutefish / any distro with the toolkit)
 
-Download and install version 1.1.3:
-
-```bash
-wget https://github.com/cyb3rl00m/safe-disk-cleaner/releases/download/v1.1.3/safe-disk-cleaner_1.1.3_all.deb
-sudo apt install ./safe-disk-cleaner_1.1.3_all.deb
-```
-
-Or download **`safe-disk-cleaner_1.1.3_all.deb`** by hand from the
-[release page](https://github.com/cyb3rl00m/safe-disk-cleaner/releases/tag/v1.1.3), open a terminal in
-the folder where you saved it (usually `cd ~/Downloads`), and run the second command.
-
-Then open **Safe Disk Cleaner** from your app menu. APT installs everything it needs (GTK 4,
-libadwaita, Python bindings and pkexec) automatically.
-
-The same `.deb` works on regular PCs and on 64-bit ARM computers (Raspberry Pi 4/5, ARM laptops).
-
-**Updating:** download the newest `.deb` from the
-[releases page](https://github.com/cyb3rl00m/safe-disk-cleaner/releases) and install it the same way —
-it replaces the old version.
-
-### Any distribution — AppImage
-
-One file, no installation. Pick the file for your computer:
-
-| Your computer | File |
-|---|---|
-| Regular PC or laptop (Intel / AMD) | `Safe_Disk_Cleaner-1.1.3-x86_64.AppImage` |
-| 64-bit ARM (Raspberry Pi 4/5, ARM laptops) | `Safe_Disk_Cleaner-1.1.3-aarch64.AppImage` |
-
-Not sure? Run `uname -m` in a terminal — it prints `x86_64` or `aarch64`.
-
-Download it, make it executable and run it (PC example — for ARM, replace `x86_64` with `aarch64`):
+Requirements: a C++20 compiler, CMake 3.16+, `pkexec` (polkit) and the Cutefish Toolkit
+(`CutefishToolkit` CMake package, `cutefish-toolkit` on Cutefish).
 
 ```bash
-wget https://github.com/cyb3rl00m/safe-disk-cleaner/releases/download/v1.1.3/Safe_Disk_Cleaner-1.1.3-x86_64.AppImage
-chmod +x Safe_Disk_Cleaner-1.1.3-x86_64.AppImage
-./Safe_Disk_Cleaner-1.1.3-x86_64.AppImage
-```
-
-Prefer the mouse? Download the file from the
-[release page](https://github.com/cyb3rl00m/safe-disk-cleaner/releases/tag/v1.1.3), right-click it →
-**Properties** → turn on **Executable as Program**, then double-click it.
-
-- **What it needs:** Python 3, GTK 4, libadwaita 1.4+ and polkit — already installed on most GNOME
-  desktops (Ubuntu, Fedora Workstation, …). If something is missing, the app tells you the one command
-  to install it.
-- **Updates:** AppImage managers such as [Gear Lever](https://flathub.org/apps/it.mijorus.gearlever)
-  find new versions automatically.
-- **Removing it:** just delete the file.
-
-### Any distribution — from source
-
-```bash
-git clone https://github.com/cyb3rl00m/safe-disk-cleaner.git
+git clone https://github.com/Nathaniel4JC/safe-disk-cleaner.git
 cd safe-disk-cleaner
 sudo bash install.sh
 ```
 
-`install.sh` installs the dependencies with your package manager (APT, DNF, pacman or zypper) and
-copies the app into `/usr/local` — the place for software that doesn't come from your package manager.
-(Want it somewhere else? `sudo PREFIX=/opt/safe-disk-cleaner bash install.sh`)
-On Arch it also installs `pacman-contrib`, which provides `paccache` for safely cleaning the package
-cache while keeping the two newest versions of each package for downgrades.
+`install.sh` builds with CMake in `build-install/`, installs the app, the root helper, the desktop
+file, icons and polkit policy, and removes the build folder afterwards. Use
+`sudo PREFIX=/opt/safe-disk-cleaner bash install.sh` for another prefix.
+
+Manual build:
+
+```bash
+cmake -S . -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo
+cmake --build build
+ctest --test-dir build --output-on-failure
+sudo cmake --install build --prefix /usr
+```
+
+### Debian package
+
+On a Cutefish/Debian system with the toolkit installed:
+
+```bash
+bash packaging/build-deb.sh        # → dist/safe-disk-cleaner_<version>_<arch>.deb
+```
 
 ### Try it without installing
 
 ```bash
-git clone https://github.com/cyb3rl00m/safe-disk-cleaner.git
-cd safe-disk-cleaner
-python3 safe-disk-cleaner            # open the app
-python3 safe-disk-cleaner --report   # or: print a read-only report in the terminal
+cmake -S . -B build && cmake --build build
+./build/safe-disk-cleaner            # open the app
+./build/safe-disk-cleaner --report   # read-only report in the terminal
 ```
 
 ### Uninstall
@@ -153,20 +135,19 @@ sudo apt remove safe-disk-cleaner     # if you installed the .deb
 sudo bash uninstall.sh                # if you used install.sh
 ```
 
-Using the AppImage? Just delete the `.AppImage` file.
-
 ## How to use it
 
 1. **Tick** what you want to remove — a whole category on the Overview, or single items inside it.
 2. **Click a row** to read what it is and why it's safe.
-3. **Press “Clean Selected…”**, read the summary (and the exact commands, if you like), and confirm.
+3. **Press “Clean Selected…”**, read the summary (and the exact commands), and confirm.
 
 You'll be asked for your password once if anything system-wide is selected.
 
 ## How it keeps your system safe
 
-All system-level work goes through a small helper started with `pkexec`. The helper **does not
-trust the app** — it re-checks everything against the system's current state before acting:
+All system-level work goes through the separate `safe-disk-cleaner-helper` binary started with
+`pkexec`. The helper **does not trust the app** — it re-checks everything against the system's
+current state before acting:
 
 | Rule | Why it matters |
 |---|---|
@@ -181,42 +162,17 @@ trust the app** — it re-checks everything against the system's current state b
 
 In your home folder, deletions stay inside the folder each item belongs to and never follow symlinks.
 
-**AppImage note:** root can't read inside a running AppImage, so before the password prompt the AppImage
-copies its helper to a private temporary folder (only you can access it) and deletes it afterwards. The
-`.deb` and `install.sh` keep the helper in a protected system folder instead, which is a little more
-locked down — prefer those if you can.
-
-The test suite includes **attack tests** that fuzz the root helper with thousands of hostile requests
+The test suite includes **attack tests** that fuzz the helper's operation loop with hostile requests
 (`/etc/passwd`, `../` tricks, symlinks, fake package names) and check that nothing outside the
 whitelist is ever deleted or run.
 
-## Compared to BleachBit
-
-[BleachBit](https://www.bleachbit.org/) is a mature tool with cleaners for a huge number of
-applications, and it runs on Windows too. Safe Disk Cleaner focuses on something else: the big
-system-level space hogs on a modern Ubuntu/systemd desktop, and on *explaining* them.
-
-| | Safe Disk Cleaner | BleachBit |
-|---|:-:|:-:|
-| Explains each category: what, why, is it safe, what runs | Yes | Short descriptions |
-| Old kernels with a keep-running-plus-fallback rule | Yes | Via APT autoremove |
-| Removes old Snap revisions and unused Flatpak runtimes | Yes | Cleans app data of some Snap/Flatpak apps |
-| Removes only previews of files that no longer exist | Yes | Deletes all previews |
-| Caps the journal size permanently | Yes | — |
-| Locks caches of running apps | Yes | Warns for some apps |
-| Cleans browser history, cookies and privacy traces | — | Yes |
-| Windows support | — | Yes |
-
-<sub>Based on BleachBit's documented cleaners at the time of writing. Spotted something outdated?
-Please open an issue — a fair comparison matters.</sub>
-
 ## Supported systems
 
-Built for **Ubuntu 26.04 LTS**. Works on systemd-based distributions with GTK 4 and libadwaita 1.4
-or newer: Ubuntu 24.04+, Debian 13, Linux Mint, Pop!_OS, Fedora, Arch, openSUSE Tumbleweed and more.
-
-Categories that don't apply to your system — for example *Old kernels* on Fedora, which already keeps
-only three — are shown as *Not needed on this system*.
+Built for systems that ship the Cutefish Toolkit (developed against **Cutefish 1.0**). The system
+cleanup categories apply to systemd-based distributions in general: Ubuntu/Debian (APT, Snap,
+Flatpak), Fedora (DNF, Flatpak), Arch (pacman, Flatpak) and openSUSE (zypper, Flatpak). Categories
+that don't apply to your system — for example *Old Snap versions* where Snap isn't installed — are
+shown as *Not needed on this system*.
 
 ## FAQ
 
@@ -233,14 +189,6 @@ Trash.
 
 Kernels, package caches, Snap versions and system logs belong to the system. Removing them needs
 administrator rights. The app asks once per clean, through the normal system password prompt.
-</details>
-
-<details>
-<summary><b>The AppImage's password prompt mentions "/usr/bin/python3". Is that right?</b></summary>
-
-Yes. An AppImage can't install the system file that gives the prompt Safe Disk Cleaner's own wording, so
-your system shows a generic message about running Python as the administrator — that is the app's
-cleaning helper. The `.deb` shows the app's own message instead.
 </details>
 
 <details>
@@ -270,25 +218,15 @@ Safe Disk Cleaner is a collaboration between a human developer and an AI assista
 
 | | |
 |---|---|
-| **[cyb3rl00m](https://github.com/cyb3rl00m)** — creator & maintainer | Came up with the idea and the goal, programmed it alongside Claude in VSCode: a cleaner that *explains* instead of just deleting. Decides what the app does and how it should look and feel, tests every version on real hardware, finds and reports what's broken or confusing, pushed for the safety audit, handles packaging, releases and the community, and keeps the project going. |
-| **[Claude](https://claude.ai)** by Anthropic — AI pair programmer | Helped cyb3rl00m debug the code and performed safety checks, following cyb3rl00m's direction and feedback. |
-
-Every version is tested by cyb3rl00m on his own Ubuntu PC before it is released. Being upfront about
-how the app is made matters to us — if you have questions about the code, open an issue.
+| **[cyb3rl00m](https://github.com/cyb3rl00m)** — creator & maintainer of the original app | Came up with the idea and the goal, designed the explanations and safety rules, tested every version on real hardware and kept the project going. |
+| **[Claude](https://claude.ai)** by Anthropic — AI pair programmer | Helped cyb3rl00m debug the original Python/GTK code and performed safety checks. |
+| **Cutefish Toolkit remake** | Native C++20 port of the app, core, helper and tests, made with the [Cutefish Toolkit](https://github.com/cutefishos/cutefish-toolkit) for Cutefish. |
 
 ## Contributing
 
 Bug reports, ideas and pull requests are very welcome — see [CONTRIBUTING.md](CONTRIBUTING.md).
-The easiest way to help is to [explain a cache folder](../../issues/new?template=cache_folder.yml)
-the app doesn't know yet. Found a security problem? Please see [SECURITY.md](SECURITY.md).
-
-## More apps by cyb3rl00m
-
-- [**Crash Inspector**](https://github.com/cyb3rl00m/crash-inspector) — every crash and error on your
-  system in one window
-- [**Uninstaller**](https://github.com/cyb3rl00m/uninstaller) — completely remove APT, Snap and Flatpak
-  apps
+Found a security problem? Please see [SECURITY.md](SECURITY.md).
 
 ## License
 
-[MIT](LICENSE) © 2026 cyb3rl00m
+[MIT](LICENSE) © 2026 cyb3rl00m — Cutefish Toolkit remake in this fork as well, under the same licence.

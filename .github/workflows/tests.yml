@@ -1,21 +1,23 @@
 name: tests
 
-# Runs on every upload and pull request: the safety tests, a read-only scan, and a test build.
+# Builds the Cutefish Toolkit app and runs the CTest suite (core safety tests,
+# helper fuzzing and the headless UI test).
+#
+# GitHub's hosted ubuntu-latest image does not ship the Cutefish Toolkit
+# (the CutefishToolkit CMake package), so this workflow runs on demand on a
+# Cutefish machine or a self-hosted runner that has cutefish-toolkit installed.
 on:
-  push:
-  pull_request:
+  workflow_dispatch:
 
 jobs:
   tests:
-    runs-on: ubuntu-latest
+    runs-on: self-hosted
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - name: Safety and attack tests
-        run: python -m unittest discover tests -v
-      - name: Read-only scan of the CI machine
-        run: python3 safe-disk-cleaner --report
-      - name: Build the .deb
-        run: bash packaging/build-deb.sh
+      - name: Build and test with CMake
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTING=ON
+          cmake --build build -j"$(nproc)"
+          ctest --test-dir build --output-on-failure
+      - name: Read-only scan
+        run: ./build/safe-disk-cleaner --report > /dev/null

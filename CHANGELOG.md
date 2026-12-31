@@ -1,5 +1,33 @@
 # Changelog
 
+## 2.0.0 — 2026-12-30 (Cutefish Toolkit remake)
+
+- **Native C++20 rewrite with the [Cutefish Toolkit](https://github.com/cutefishos/cutefish-toolkit).**
+  The window, sidebar, category pages, explanation cards, item rows, choice/setting drop-downs,
+  confirmation dialog, progress log and toasts are drawn by the Cutefish Toolkit instead of
+  Python + GTK 4 + libadwaita.
+- **All twelve categories and their explanations are kept**: old kernels, downloaded update files,
+  packages no longer needed, old Snap versions, unused Flatpak runtimes, system journal, crash reports
+  and core dumps, old log files, picture previews, app caches in your home, Flatpak/Snap app caches and
+  Trash. Every entry still has its own risk label and "What is it? / Why does it get so big? /
+  Is it safe to delete? / What will this app do?" cards.
+- **The root helper is a native binary** (`safe-disk-cleaner-helper`, started via `pkexec`). It keeps
+  all re-validation rules: running/newest/held kernels are never removed, APT/pacman dry runs must
+  match the selection exactly, Snap revisions must still be disabled, Flatpak checks unused runtimes
+  as the invoking user, files are only deleted inside `/var/crash`, `/var/lib/systemd/coredump` and
+  `/var/log` with `O_NOFOLLOW`, and live logs are skipped.
+- **Same safety rules for your home folder**: deletions stay inside each item's folder, never follow
+  symlinks, lock caches of running apps, keep previews of files on unplugged drives and only select
+  *Safe* items by default.
+- **Tests**: the safety, parser, kernel, planning, helper-attack fuzz tests and the thumbnail, journal
+  and cache-locking tests were ported to CTest. A new headless Cutefish Toolkit UI test drives clicks,
+  dialogs and a real user-side clean, and saves screenshots of every screen.
+- **Command line**: `safe-disk-cleaner --report`, `--version` and `--help` keep working.
+- Build system is now CMake; `install.sh`, `uninstall.sh` and `packaging/build-deb.sh` build the
+  native app. AppImage and upstream CI packaging scripts were removed from this fork.
+
+Older releases below are from the original project by [cyb3rl00m](https://github.com/cyb3rl00m).
+
 ## 1.1.3 — 2026-11-05
 
 Thanks again to @Kayxue for testing 1.1.2 and for both reports
