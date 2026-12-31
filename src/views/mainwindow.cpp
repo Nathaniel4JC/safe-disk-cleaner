@@ -12,15 +12,24 @@
 #include "ui/about_dialog.h"
 #include "ui/application.h"
 #include "ui/button.h"
+#include "ui/color_id.h"
+#include "ui/color_provider.h"
 #include "ui/combo_box.h"
 #include "ui/dialog_window.h"
+#include "ui/header_backdrop.h"
+#include "ui/header_button.h"
+#include "ui/header_button_group.h"
 #include "ui/icon.h"
 #include "ui/keys.h"
 #include "ui/label.h"
+#include "ui/menu.h"
+#include "ui/navigation_buttons.h"
 #include "ui/painter.h"
 #include "ui/path.h"
 #include "ui/progress_bar.h"
+#include "ui/scroll_bar.h"
 #include "ui/scroll_view.h"
+#include "ui/sidebar_divider.h"
 #include "ui/text_area.h"
 #include "ui/theme.h"
 #include "ui/toast.h"
@@ -46,18 +55,51 @@ using cutefish::base::json::Value;
 namespace views {
 namespace {
 
-constexpr double kHeaderHeight = 52;
-constexpr double kBottomBarHeight = 56;
+// Metrics follow the Cutefish toolkit applications (Settings, Files).
+constexpr double kHeaderHeight = 40;
 constexpr double kContentMax = 860;
-constexpr double kSidebarMin = 270;
-constexpr double kSidebarMax = 340;
-constexpr double kSidebarRowHeight = 46;
+constexpr double kSidebarMin = 204;
+constexpr double kSidebarDefault = 228;
+constexpr double kSidebarMax = 300;
+constexpr double kSidebarMargin = 10;
+constexpr double kSidebarRowHeight = 34;
+constexpr double kSidebarRowSpacing = 2;
+constexpr double kSidebarGroupGap = 12;
+constexpr double kSidebarCaptionHeight = 20;
+constexpr double kSidebarIconTile = 24;
 constexpr double kCategoryRowHeight = 64;
 constexpr double kDiskRowHeight = 56;
+constexpr double kFloatingBarHeight = 56;
+constexpr double kFloatingBarMargin = 16;
+constexpr double kPageTopMargin = 12;
 
 double centeredStart(double parent, double child)
 {
     return std::round((parent - child) / 2.0);
+}
+
+double sidebarFontSize()
+{
+    // The sidebar text one point below the theme's body size, as Settings.
+    return std::max(Theme::current().fontPointSize - 1.0, 1.0) * 4.0 / 3.0;
+}
+
+Color sidebarColorFor(const std::string& key)
+{
+    static const std::map<std::string, uint32_t> colors = {
+        {"overview", 0x1A76FF},         {"kernels", 0x5E6AD2},        {"package-cache", 0x34B4A7},
+        {"unused-packages", 0xFEA042},  {"snaps", 0x8266FF},          {"flatpak", 0xCA64AC},
+        {"journal", 0x418CFF},          {"crashes", 0xFF5C6D},        {"rotated-logs", 0xFE8433},
+        {"thumbnails", 0x2EC347},       {"user-cache", 0x03B4CB},     {"app-caches", 0x8585FC},
+        {"trash", 0x4F596B},
+    };
+    const auto it = colors.find(key);
+    return Color::rgb(it == colors.end() ? 0x1A76FF : it->second);
+}
+
+double pageBottomInset()
+{
+    return kFloatingBarHeight + 2 * kFloatingBarMargin + 8;
 }
 
 Color separatorColor()
@@ -900,6 +942,108 @@ private:
     std::string m_logText;
 };
 
+// The frosted full-height sidebar background, painted like the Cutefish
+// Settings sidebar and Files sidebar.
+class SidebarBackdrop : public View
+{
+public:
+    SidebarBackdrop() { setName("sidebar-backdrop"); }
+
+protected:
+    void paint(Painter& painter) override
+    {
+        const Theme& theme = Theme::current();
+        const Color base = theme.darkMode ? theme.background.lighter(1.5) : theme.background.darker(1.05);
+        painter.fillRect(localRect(), base.withAlpha(0.7));
+
+        // The header backdrop's hairline down the edge, as in Settings and Files.
+        const double scale = painter.scale();
+        const double devicePixels = std::max(1.0, std::round(0.5 * scale));
+        const double lineWidth = devicePixels / scale;
+        const Color separator = ColorRecipe(ColorId::HeaderSeparator).resolve();
+        painter.drawRoundedRect({geometry().width - lineWidth, 0, lineWidth, geometry().height}, {0},
+                                separator.withAlpha(separator.a / 255.0 * 0.5 * scale / devicePixels));
+    }
+};
+
+// The page viewport: opaque content background and scroll bars that clear the
+// floating header and the floating bar, as the Settings pages do.
+class PageScrollView : public ScrollView
+{
+public:
+    PageScrollView()
+    {
+        setVerticalBarPolicy(BarPolicy::AsNeeded);
+        setVerticalBarPadding(kHeaderHeight + ScrollBar::inset,
+                              kFloatingBarHeight + 2 * kFloatingBarMargin + ScrollBar::inset);
+        setBottomCornerRadius(Theme::current().windowRadius);
+    }
+
+protected:
+    void paint(Painter& painter) override
+    {
+        painter.fillRect(localRect(), Theme::current().background);
+    }
+};
+
+// The glass bar floating over the bottom of the main content area.
+class FloatingBar : public View
+{
+public:
+    static constexpr double kRadius = 20;
+    static constexpr double kShadowSigma = 5;
+    static constexpr double kBackdropBlur = 8;
+    static constexpr double kBackdropSaturation = 2.0;
+    static constexpr double kTintAlpha = 0.6;
+
+    FloatingBar()
+        : selectionLabel(addLabel(this, 13))
+        , cleanButton(addChild<DialogButton>("Clean Selected…", true))
+    {
+        setName("floating-bar");
+        setLayered(true);
+        selectionLabel->setName("selection-label");
+        selectionLabel->setColor(textAlpha(0.75));
+        selectionLabel->setElide(Label::Elide::Right);
+        cleanButton->setName("clean-button");
+        cleanButton->setToolTip("Review and clean the selected items");
+    }
+
+    Label* selectionLabel;
+    DialogButton* cleanButton;
+
+protected:
+    void layout() override
+    {
+        if (geometry().width > 0 && geometry().height > 0)
+            setBackdrop({{localRect(), kRadius}}, kBackdropBlur, kBackdropSaturation);
+        const double w = geometry().width;
+        const double h = geometry().height;
+        const SizeF button = cleanButton->sizeHint();
+        const double buttonH = std::ceil(button.height);
+        const double buttonW = std::max(120.0, std::ceil(button.width));
+        const double buttonX = w - 11 - buttonW;
+        cleanButton->setGeometry({buttonX, centeredStart(h, buttonH), buttonW, buttonH});
+        placeLabel(selectionLabel, 22, 0, std::max(0.0, buttonX - 22 - 12), h);
+    }
+
+    void paint(Painter& painter) override
+    {
+        const Theme& theme = Theme::current();
+        // The same glass as Cutefish's floating player bar: a popup tint over
+        // the view's blurred backdrop, with a shadow and a hairline edge.
+        const Color tint = (theme.darkMode ? Color::rgb(0x2B2B30) : Color::rgb(0xFFFFFF)).withAlpha(kTintAlpha);
+        painter.drawShadow(localRect(), kRadius, kShadowSigma, color(ColorId::ToastShadow), {0, 1});
+        painter.drawRoundedRect(localRect(), {kRadius, 0, Corners::Circular}, tint, 1, color(ColorId::HeaderSeparator));
+    }
+
+    RectF visualRect() const override
+    {
+        const double reach = Painter::shadowReach(kShadowSigma);
+        return localRect().adjusted(-reach, -reach, reach, reach);
+    }
+};
+
 } // namespace
 
 // ===========================================================================
@@ -912,30 +1056,33 @@ class MainWindow::HeaderContent : public View
 public:
     explicit HeaderContent(MainWindow* owner)
         : m_owner(owner)
-        , refresh(addChild<IconButton>("refresh", 32, 18))
-        , about(addChild<IconButton>("about", 32, 18))
-        , back(addChild<IconButton>("back", 32, 18))
-        , title(addLabel(this, 14, 600))
+        , refreshPlate(addChild<HeaderButtonGroup>())
+        , navigation(addChild<NavigationButtons>())
+        , title(addLabel(this, 13, 600))
     {
+        refreshPlate->setName("refresh-plate");
+        refresh = refreshPlate->addButton("refresh");
         refresh->setName("scan-button");
         refresh->setToolTip("Scan again (Ctrl+R)");
         refresh->onClicked = [this] { m_owner->startScan(); };
-        about->setName("about-button");
-        about->setToolTip("About Safe Disk Cleaner");
-        about->onClicked = [this] { m_owner->showAbout(); };
-        back->setName("back-button");
-        back->setToolTip("Back to Overview (Alt+←)");
-        back->onClicked = [this] { m_owner->goBack(); };
+
+        navigation->setName("navigation");
+        navigation->forward()->setVisible(false);
+        navigation->back()->setName("back-button");
+        navigation->back()->setToolTip("Back to Overview (Alt+←)");
+        navigation->back()->onClicked = [this] { m_owner->goBack(); };
+
         title->setName("page-title");
         title->setElide(Label::Elide::Right);
+        title->setColor(textAlpha(0.85));
         refreshChrome();
     }
 
     void refreshChrome()
     {
         refresh->setEnabled(!m_owner->isBusy());
-        const bool showBack = m_owner->currentPage() != "overview";
-        back->setVisible(showBack);
+        const bool onOverview = m_owner->currentPage() == "overview";
+        navigation->setVisible(!onOverview);
         title->setText(pageTitle());
         requestLayout();
         requestPaint();
@@ -944,14 +1091,32 @@ public:
 protected:
     void layout() override
     {
+        const Theme& theme = Theme::current();
         const double h = geometry().height;
         const double sidebar = m_owner->sidebarWidth();
-        about->setGeometry({sidebar - 12 - 32, centeredStart(h, 32), 32, 32});
-        refresh->setGeometry({sidebar - 12 - 32 - 6 - 32, centeredStart(h, 32), 32, 32});
-        back->setGeometry({sidebar + 12, centeredStart(h, 32), 32, 32});
-        const double titleX = back->isVisible() ? sidebar + 12 + 32 + 4 : sidebar + 24;
-        const double titleRight = geometry().width - 120;
-        placeLabel(title, titleX, 0, std::max(0.0, titleRight - titleX), h);
+
+        // Refresh sits in the sidebar's top-right corner, on the controls' line.
+        const SizeF plate = refreshPlate->sizeHint();
+        refreshPlate->setGeometry({sidebar - 12 - plate.width, centeredStart(h, plate.height), plate.width,
+                                   plate.height});
+
+        // Back and the page title line up from the sidebar's edge, as Settings.
+        double titleX = sidebar + 14;
+        if (navigation->isVisible()) {
+            const SizeF nav = navigation->sizeHint();
+            const double navX = sidebar + 10;
+            navigation->setGeometry({navX, centeredStart(h, nav.height), nav.width, nav.height});
+            titleX = navX + nav.width + 10;
+        }
+        const double titleSize = std::max(theme.fontPointSize, 1.0) * 4.0 / 3.0 + 1.0;
+        if (titleSize != m_titleSize) {
+            m_titleSize = titleSize;
+            title->setFontSize(titleSize);
+        }
+        const Window* window = this->window();
+        const bool active = !window || window->isActive();
+        title->setColor(active ? textAlpha(0.85) : ColorRecipe(theme.disabledText));
+        placeLabel(title, titleX, 0, std::max(0.0, geometry().width - titleX - 16), h);
     }
 
 private:
@@ -969,14 +1134,15 @@ private:
     }
 
     MainWindow* m_owner;
-    IconButton* refresh;
-    IconButton* about;
-    IconButton* back;
+    HeaderButtonGroup* refreshPlate;
+    HeaderButton* refresh = nullptr;
+    NavigationButtons* navigation;
     Label* title;
+    double m_titleSize = 0;
 };
 
 // ===========================================================================
-// Sidebar
+// Sidebar: full height, icon tiles and group captions like Cutefish Settings.
 // ===========================================================================
 
 class MainWindow::SidebarRow : public View
@@ -985,23 +1151,20 @@ public:
     SidebarRow(MainWindow* owner, std::string rowKey, std::string rowTitle, std::string glyph)
         : m_owner(owner)
         , m_key(std::move(rowKey))
-        , icon(addChild<Icon>("sdc-" + glyph, 20))
-        , title(addLabel(this, 13.5, 500))
-        , subtitle(addLabel(this, 11))
-        , dot(addChild<RiskDot>())
+        , m_color(sidebarColorFor(m_key))
+        , icon(addChild<Icon>("sdc-" + (glyph.empty() ? m_key : glyph), 16))
+        , title(addLabel(this, sidebarFontSize(), 400))
     {
         setName("sidebar-" + m_key);
         setCursorShape(CursorShape::Pointer);
-        icon->setColor(textAlpha(0.75));
+        icon->setColor(ColorRecipe(Color::rgb(0xFFFFFF)));
         title->setText(std::move(rowTitle));
         title->setElide(Label::Elide::Right);
-        subtitle->setColor(textAlpha(0.55));
-        subtitle->setElide(Label::Elide::Right);
+        title->setColor(ColorRecipe(ColorId::Text));
     }
 
     SizeF sizeHint() const override { return {0, kSidebarRowHeight}; }
 
-    void setSubtitle(const std::string& text) { subtitle->setText(text); }
     void setSelected(bool selected)
     {
         if (m_selected != selected) {
@@ -1009,15 +1172,7 @@ public:
             requestPaint();
         }
     }
-    void setRisk(std::optional<core::Risk> risk) { dot->setRisk(risk); }
     void setRowOpacity(double opacity) { setOpacity(opacity); }
-    void setAccent(bool accent)
-    {
-        if (m_accent != accent) {
-            m_accent = accent;
-            requestPaint();
-        }
-    }
 
     std::function<void()> onClicked;
 
@@ -1026,12 +1181,10 @@ protected:
     {
         const double w = geometry().width;
         const double h = geometry().height;
-        icon->setGeometry({14, centeredStart(h, 20), 20, 20});
-        const double textX = 46;
-        const double textW = std::max(40.0, w - textX - 30);
-        placeLabel(title, textX, 5, textW, 20);
-        placeLabel(subtitle, textX, 23, textW, 18);
-        dot->setGeometry({w - 12 - 8, centeredStart(h, 8), 8, 8});
+        const double tileX = (kSidebarIconTile - 16) / 2;
+        icon->setGeometry({tileX, centeredStart(h, 16), 16, 16});
+        const double textX = 5 + kSidebarIconTile + 8;
+        placeLabel(title, textX, 0, std::max(0.0, w - textX - 10), h);
     }
 
     void paint(Painter& painter) override
@@ -1039,14 +1192,13 @@ protected:
         const RectF rect = localRect();
         const Theme& theme = Theme::current();
         if (m_selected)
-            painter.fillRoundedRect({2, 2, rect.width - 4, rect.height - 4}, theme.mediumRadius,
-                                    theme.highlight.withAlpha(theme.darkMode ? 0.26 : 0.13));
+            painter.fillRoundedRect(rect, theme.mediumRadius, theme.text.withAlpha(theme.darkMode ? 0.10 : 0.06));
         else if (m_hovered || m_pressed)
-            painter.fillRoundedRect({2, 2, rect.width - 4, rect.height - 4}, theme.mediumRadius,
-                                    textColor(m_pressed ? 0.10 : 0.055));
+            painter.fillRoundedRect(rect, theme.mediumRadius, theme.text.withAlpha(m_pressed ? 0.10 : 0.045));
         if (hasVisibleFocus())
-            painter.strokeRoundedRect({2, 2, rect.width - 4, rect.height - 4}, theme.mediumRadius, theme.highlight,
-                                      2);
+            painter.strokeRoundedRect(rect, theme.mediumRadius, theme.highlight, 2);
+        const RectF tile {5, centeredStart(rect.height, kSidebarIconTile), kSidebarIconTile, kSidebarIconTile};
+        painter.fillRoundedRect(tile, 6, LinearGradient::vertical(tile, m_color.lighter(1.15), m_color), themeCorners());
     }
 
     bool acceptsPointer() const override { return true; }
@@ -1095,12 +1247,10 @@ protected:
 private:
     MainWindow* m_owner;
     std::string m_key;
+    Color m_color;
     Icon* icon;
     Label* title;
-    Label* subtitle;
-    RiskDot* dot;
     bool m_selected = false;
-    bool m_accent = false;
     bool m_hovered = false;
     bool m_pressed = false;
 };
@@ -1112,59 +1262,31 @@ public:
         : m_owner(owner)
     {
         setName("sidebar");
-        auto* overview = addChild<SidebarRow>(owner, "overview", "Overview", "overview");
-        overview->onClicked = [owner] { owner->showPage("overview"); };
-        m_rows.push_back(overview);
+        m_overview = addRow(owner, "overview", "Overview");
+        m_systemCaption = addCaption("System");
+        static const std::set<std::string> systemIds = {"kernels", "package-cache", "unused-packages", "snaps",
+                                                        "flatpak", "journal", "crashes", "rotated-logs"};
         for (const core::ScannerInfo& scanner : core::scanners()) {
-            auto* row = addChild<SidebarRow>(owner, scanner.id, scanner.title, scanner.id);
-            const std::string id = scanner.id;
-            row->onClicked = [owner, id] { owner->showPage(id); };
-            m_rows.push_back(row);
+            if (systemIds.count(scanner.id))
+                m_systemRows.push_back(addRow(owner, scanner.id, scanner.title));
+        }
+        m_personalCaption = addCaption("Personal");
+        for (const core::ScannerInfo& scanner : core::scanners()) {
+            if (!systemIds.count(scanner.id))
+                m_personalRows.push_back(addRow(owner, scanner.id, scanner.title));
         }
     }
 
     void refresh()
     {
-        const bool scanning = m_owner->isScanning();
-        uint64_t total = 0;
-        for (const auto& [id, cat] : m_owner->categories()) {
-            if (cat.available)
-                total += cat.total();
-        }
-        m_rows[0]->setSubtitle(scanning ? "Scanning…" : core::humanSize(total) + " can be freed");
-        m_rows[0]->setRisk(std::nullopt);
-        m_rows[0]->setRowOpacity(1.0);
-        m_rows[0]->setSelected(m_owner->currentPage() == "overview");
-        const auto& scanners = core::scanners();
-        for (size_t i = 0; i < scanners.size() && i + 1 < m_rows.size(); ++i) {
-            SidebarRow* row = m_rows[i + 1];
-            row->setSelected(m_owner->currentPage() == scanners[i].id);
-            const core::Category* cat = m_owner->category(scanners[i].id);
-            if (!cat) {
-                row->setSubtitle(scanning ? "Scanning…" : "");
-                row->setRisk(std::nullopt);
+        for (auto& [key, row] : m_rows) {
+            row->setSelected(m_owner->currentPage() == key);
+            if (key == "overview") {
                 row->setRowOpacity(1.0);
                 continue;
             }
-            if (!cat->available) {
-                row->setSubtitle("Not needed on this system");
-                row->setRisk(std::nullopt);
-                row->setRowOpacity(0.55);
-                continue;
-            }
-            row->setRowOpacity(1.0);
-            if (!cat->error.empty()) {
-                row->setSubtitle("Couldn't scan");
-                row->setRisk(std::nullopt);
-                continue;
-            }
-            if (cat->total()) {
-                row->setSubtitle(core::humanSize(cat->total()) + " · " + m_owner->selectionWord(*cat));
-                row->setRisk(cat->risk);
-            } else {
-                row->setSubtitle("Nothing to clean");
-                row->setRisk(std::nullopt);
-            }
+            const core::Category* cat = m_owner->category(key);
+            row->setRowOpacity(cat && !cat->available ? 0.55 : 1.0);
         }
     }
 
@@ -1174,19 +1296,65 @@ protected:
     void layout() override { place(true, geometry().width); }
 
 private:
+    Label* addCaption(const std::string& text)
+    {
+        Label* caption = addLabel(this, sidebarFontSize(), 600);
+        caption->setText(text);
+        caption->setColor(textAlpha(0.5));
+        caption->setVerticallyCentered(true);
+        return caption;
+    }
+
+    SidebarRow* addRow(MainWindow* owner, const std::string& key, const std::string& title)
+    {
+        auto* row = addChild<SidebarRow>(owner, key, title, key);
+        row->onClicked = [owner, key] { owner->showPage(key); };
+        m_rows[key] = row;
+        return row;
+    }
+
     double place(bool apply, double width) const
     {
+        const double x = kSidebarMargin;
+        const double w = std::max(0.0, width - 2 * kSidebarMargin);
         double y = 8;
-        for (SidebarRow* row : m_rows) {
+        const auto row = [&](SidebarRow* view) {
             if (apply)
-                row->setGeometry({8, y, std::max(0.0, width - 16), kSidebarRowHeight});
-            y += kSidebarRowHeight + 2;
+                view->setGeometry({x, y, w, kSidebarRowHeight});
+            y += kSidebarRowHeight;
+        };
+        const auto caption = [&](Label* label) {
+            if (apply)
+                label->setGeometry({x + 2, y, std::max(0.0, w - 4), kSidebarCaptionHeight});
+            y += kSidebarCaptionHeight;
+        };
+        row(m_overview);
+        y += 16;
+        caption(m_systemCaption);
+        y += 6;
+        for (size_t i = 0; i < m_systemRows.size(); ++i) {
+            if (i > 0)
+                y += kSidebarRowSpacing;
+            row(m_systemRows[i]);
+        }
+        y += 14;
+        caption(m_personalCaption);
+        y += 6;
+        for (size_t i = 0; i < m_personalRows.size(); ++i) {
+            if (i > 0)
+                y += kSidebarRowSpacing;
+            row(m_personalRows[i]);
         }
         return y + 8;
     }
 
     MainWindow* m_owner;
-    std::vector<SidebarRow*> m_rows;
+    SidebarRow* m_overview = nullptr;
+    Label* m_systemCaption = nullptr;
+    Label* m_personalCaption = nullptr;
+    std::vector<SidebarRow*> m_systemRows;
+    std::vector<SidebarRow*> m_personalRows;
+    std::map<std::string, SidebarRow*> m_rows;
 };
 
 // ===========================================================================
@@ -1400,14 +1568,14 @@ private:
     {
         const double innerW = std::min(std::max(0.0, width - 32), kContentMax);
         const double x = std::round((width - innerW) / 2);
-        double y = 24;
+        double y = kHeaderHeight + kPageTopMargin;
         if (m_scanningEmpty) {
             if (apply) {
                 m_busy->setGeometry({x + centeredStart(innerW, 22), y, 22, 22});
                 placeLabel(m_scanTitle, x, y + 34, innerW, 28);
                 placeLabel(m_scanText, x, y + 64, innerW, 20);
             }
-            return y + 110;
+            return y + 110 + pageBottomInset();
         }
 
         placeLabel(m_selectedPre, x, y, innerW, 20);
@@ -1532,7 +1700,7 @@ private:
             }
             y += totalH + 22;
         }
-        return y + 8;
+        return y + 8 + pageBottomInset();
     }
 
     MainWindow& m_owner;
@@ -1710,7 +1878,7 @@ private:
     {
         const double innerW = std::min(std::max(0.0, width - 32), kContentMax);
         const double x = std::round((width - innerW) / 2);
-        double y = 24;
+        double y = kHeaderHeight + kPageTopMargin;
         if (!m_available) {
             if (apply) {
                 m_emptyIcon->setGeometry({x + centeredStart(innerW, 56), y + 24, 56, 56});
@@ -1719,7 +1887,7 @@ private:
                 const double tx = x + centeredStart(innerW, std::min(innerW, 480.0));
                 m_emptyText->setGeometry({tx, y + 132, std::min(innerW, 480.0), h});
             }
-            return y + 190;
+            return y + 190 + pageBottomInset();
         }
 
         // Head: icon, title, meta row.
@@ -1868,7 +2036,7 @@ private:
             }
             y += totalH + 22;
         }
-        return y + 8;
+        return y + 8 + pageBottomInset();
     }
 
     MainWindow& m_owner;
@@ -1907,27 +2075,27 @@ class MainWindow::Root : public View
 public:
     explicit Root(MainWindow* owner)
         : m_owner(owner)
-        , header(addChild<WindowHeader>(kHeaderHeight))
-        , headerContent(header->setContent<HeaderContent>(owner))
+        , sidebarBackdrop(addChild<SidebarBackdrop>())
+        , pageScroll(addChild<PageScrollView>())
         , sidebarScroll(addChild<ScrollView>())
         , sidebar(sidebarScroll->setContent<Sidebar>(owner))
-        , pageScroll(addChild<ScrollView>())
-        , selectionLabel(addLabel(this, 13))
-        , cleanButton(addChild<DialogButton>("Clean Selected…", true))
+        , headerBackdrop(addChild<HeaderBackdrop>(pageScroll))
+        , floatingBar(addChild<FloatingBar>())
+        , divider(addChild<SidebarDivider>(kSidebarMin, kSidebarMax, kSidebarDefault))
+        , header(addChild<WindowHeader>(kHeaderHeight))
+        , headerContent(header->setContent<HeaderContent>(owner))
     {
         setName("root");
         header->setName("window-header");
         header->setContentUnderButtons(true);
+        pageScroll->setName("page-scroll");
         sidebarScroll->setName("sidebar-scroll");
         sidebarScroll->setVerticalBarPolicy(ScrollView::BarPolicy::AsNeeded);
-        pageScroll->setName("page-scroll");
-        pageScroll->setVerticalBarPolicy(ScrollView::BarPolicy::AsNeeded);
-        selectionLabel->setName("selection-label");
-        selectionLabel->setColor(textAlpha(0.72));
-        selectionLabel->setElide(Label::Elide::Right);
-        cleanButton->setName("clean-button");
-        cleanButton->setToolTip("Review and clean the selected items");
-        cleanButton->onClicked = [this] { m_owner->confirmClean(); };
+        headerBackdrop->setName("header-backdrop");
+        floatingBar->cleanButton->onClicked = [this] { m_owner->confirmClean(); };
+        divider->setName("sidebar-divider");
+        divider->onResized = [this](double width) { m_owner->setSidebarWidth(width); };
+        divider->onFinished = [this](double width) { m_owner->setSidebarWidth(width); };
     }
 
     void showPage(const std::string& key, const std::string& title)
@@ -1954,20 +2122,19 @@ public:
     {
         headerContent->refreshChrome();
         const bool scanning = m_owner->isScanning();
-        const auto& selected = m_owner->selected();
         int count = 0;
-        for (const auto& [key, value] : selected) {
+        for (const auto& [key, value] : m_owner->selected()) {
             if (value)
                 ++count;
         }
         if (count > 0) {
-            selectionLabel->setText("Selected: " + plural(size_t(count), "item", "items") + " · frees about "
-                                    + core::humanSize(m_owner->totalSelectedSize()));
+            floatingBar->selectionLabel->setText("Selected: " + plural(size_t(count), "item", "items")
+                                                 + " · frees about " + core::humanSize(m_owner->totalSelectedSize()));
         } else {
-            selectionLabel->setText(scanning ? "Scanning…" : "Nothing selected — tick what you want to clean");
+            floatingBar->selectionLabel->setText(scanning ? "Scanning…"
+                                                          : "Nothing selected — tick what you want to clean");
         }
-        cleanButton->setEnabled(count > 0 && !m_owner->isBusy());
-        requestLayout();
+        floatingBar->cleanButton->setEnabled(count > 0 && !m_owner->isBusy());
     }
 
     void syncVisiblePage()
@@ -1979,13 +2146,6 @@ public:
     }
 
     void syncSidebar() { sidebar->refresh(); }
-
-    void layoutChrome()
-    {
-        requestLayout();
-        headerContent->requestLayout();
-        requestPaint();
-    }
 
     void setSidebarWidth(double width)
     {
@@ -2002,20 +2162,25 @@ protected:
     {
         const double w = geometry().width;
         const double h = geometry().height;
-        header->setGeometry({0, 0, w, kHeaderHeight});
         const double sw = m_owner->sidebarWidth();
-        const double bodyTop = kHeaderHeight;
-        const double bodyH = std::max(0.0, h - bodyTop - kBottomBarHeight);
-        sidebarScroll->setGeometry({0, bodyTop, sw, bodyH});
-        pageScroll->setGeometry({sw, bodyTop, std::max(0.0, w - sw), bodyH});
-        const double barY = h - kBottomBarHeight;
-        const SizeF button = cleanButton->sizeHint();
-        const double buttonH = std::ceil(button.height);
-        const double buttonW = std::max(120.0, std::ceil(button.width));
-        const double buttonX = w - 24 - buttonW;
-        cleanButton->setGeometry({buttonX, barY + centeredStart(kBottomBarHeight, buttonH), buttonW, buttonH});
-        const double labelW = std::max(0.0, buttonX - 24 - 16);
-        placeLabel(selectionLabel, 24, barY, labelW, kBottomBarHeight);
+        header->setGeometry({0, 0, w, kHeaderHeight});
+        sidebarBackdrop->setGeometry({0, 0, sw, h});
+        pageScroll->setGeometry({sw, 0, std::max(0.0, w - sw), h});
+        sidebarScroll->setGeometry({0, kHeaderHeight, sw, std::max(0.0, h - kHeaderHeight)});
+        headerBackdrop->setGeometry({sw, 0, std::max(0.0, w - sw), kHeaderHeight});
+        const double paneW = std::max(0.0, w - sw);
+        const double barW = std::max(0.0, paneW - 2 * kFloatingBarMargin);
+        floatingBar->setGeometry(
+                {sw + kFloatingBarMargin, h - kFloatingBarMargin - kFloatingBarHeight, barW, kFloatingBarHeight});
+        divider->setSidebarWidth(sw);
+        divider->setGeometry({sw - SidebarDivider::kWidth / 2, 0, SidebarDivider::kWidth, h});
+
+        // Only the sidebar shows the window's frosted backdrop; the content
+        // pane is opaque, so the blur extends just past the sidebar edge.
+        if (Window* win = window()) {
+            const double radius = Theme::current().windowRadius;
+            win->setBackgroundBlur({0, 0, std::min(w, sw + radius), h}, radius);
+        }
         headerContent->requestLayout();
         if (m_lastSidebarWidth != sw) {
             sidebar->requestLayout();
@@ -2023,31 +2188,19 @@ protected:
         }
     }
 
-    void paint(Painter& painter) override
-    {
-        const Theme& theme = Theme::current();
-        const RectF rect = localRect();
-        const double sw = m_owner->sidebarWidth();
-        const double barY = rect.height - kBottomBarHeight;
-        painter.fillRect(rect, theme.background);
-        // A hairline between the sidebar and the content, and above the bar.
-        if (barY > kHeaderHeight)
-            painter.drawVerticalLine(sw, kHeaderHeight, barY - kHeaderHeight, separatorColor(), 1);
-        if (barY > 0)
-            painter.drawHorizontalLine(0, barY, rect.width, separatorColor(), 1);
-    }
-
 public:
     MainWindow* m_owner;
-    WindowHeader* header;
-    HeaderContent* headerContent;
+    SidebarBackdrop* sidebarBackdrop;
+    PageScrollView* pageScroll;
     ScrollView* sidebarScroll;
     Sidebar* sidebar;
-    ScrollView* pageScroll;
+    HeaderBackdrop* headerBackdrop;
+    FloatingBar* floatingBar;
+    SidebarDivider* divider;
+    WindowHeader* header;
+    HeaderContent* headerContent;
     OverviewPage* overview = nullptr;
     CategoryPage* categoryPage = nullptr;
-    Label* selectionLabel;
-    DialogButton* cleanButton;
     double m_lastSidebarWidth = -1;
 };
 
@@ -2163,6 +2316,7 @@ MainWindow::MainWindow(std::optional<core::ScanContext> context)
     m_window.setMinimumSize({760, 520});
     m_window.resize({1120, 760});
     m_window.setRestoresSize("safe-disk-cleaner");
+    m_window.setBackgroundColor(ColorId::TranslucentWindowBackground);
 
 #ifdef SDC_ICON_INSTALLED
     {
@@ -2178,6 +2332,25 @@ MainWindow::MainWindow(std::optional<core::ScanContext> context)
     m_root = root.get();
     m_window.setContentView(std::move(root));
     m_toast = std::make_unique<Toast>(&m_window);
+    m_window.onActiveChanged = [this] {
+        m_window.setBackgroundColor(m_window.isActive() ? ColorId::TranslucentWindowBackground
+                                                        : ColorId::TranslucentWindowBackgroundInactive);
+        if (m_root) {
+            m_root->requestPaint();
+            if (m_root->headerContent)
+                m_root->headerContent->requestLayout();
+        }
+    };
+
+    // The application menu: About lives next to the system's Hide/Quit entries,
+    // as in Cutefish Files and Settings.
+    m_menu = std::make_unique<Menu>();
+    Menu* application = m_menu->addSubmenu(version::kName);
+    application->setRole(MenuRole::Application);
+    application->addItem(std::string("About ") + version::kName, [this] { showAbout(); });
+    application->addSeparator();
+    application->addItem(std::string("Hide ") + version::kName, [this] { m_window.hideApplication(); });
+    m_window.setMainMenu(m_menu.get());
 
     m_window.addShortcut(ControlModifier, key::letter('r'), [this] { startScan(); });
     m_window.addShortcut(ControlModifier, key::letter('q'), [] { Application::instance()->quit(); });
@@ -2391,6 +2564,10 @@ void MainWindow::showAbout()
         if (!m_iconPath.empty())
             m_aboutDialog->setIconSource(m_iconPath);
         m_aboutDialog->setLink(version::kWebsite);
+        m_aboutDialog->onClosed = [this] {
+            std::shared_ptr<AboutDialog> doomed(std::move(m_aboutDialog));
+            base::EventLoop::current()->post([doomed] {});
+        };
     }
     m_aboutDialog->show();
 }

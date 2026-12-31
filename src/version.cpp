@@ -9,7 +9,7 @@ const char* const kVersion = "2.0.0";
 
 const char* const kName = "Safe Disk Cleaner";
 const char* const kAuthor = "cyb3rl00m";
-const char* const kWebsite = "https://github.com/cyb3rl00m/safe-disk-cleaner";
+const char* const kWebsite = "https://github.com/Nathaniel4JC/safe-disk-cleaner";
 
 const char* description()
 {

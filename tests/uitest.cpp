@@ -15,6 +15,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <filesystem>
@@ -195,6 +196,17 @@ int main(int argc, char** argv)
     pumpFrames(window);
     check(!window.isHidden(), "window is shown");
     check(main.currentPage() == "overview", "starts on the Overview");
+    View* backdrop = find(window.contentView(), "sidebar-backdrop");
+    check(backdrop != nullptr, "sidebar backdrop exists");
+    if (backdrop)
+        check(std::abs(backdrop->geometry().height - window.size().height) < 1.0,
+              "sidebar background spans the full window height");
+    View* scanButton = find(window.contentView(), "scan-button");
+    check(scanButton != nullptr, "refresh button exists");
+    if (scanButton && backdrop) {
+        const double x = scanButton->mapToWindow({0, 0}).x;
+        check(x > window.size().width * 0.1 && x < backdrop->geometry().width, "refresh sits at the sidebar top right");
+    }
 
     const auto capture = [&](const std::string& name) {
         pumpFrames(window, 2);
@@ -219,6 +231,15 @@ int main(int argc, char** argv)
                   || main.category("trash")->items.size() >= 2,
           "trash items listed");
     capture("1-overview");
+    View* floatingBar = find(window.contentView(), "floating-bar");
+    check(floatingBar != nullptr, "floating bar exists");
+    if (floatingBar && backdrop) {
+        const RectF bar = floatingBar->geometry();
+        const double sidebarW = backdrop->geometry().width;
+        check(bar.x > sidebarW && bar.right() <= window.size().width && bar.bottom() < window.size().height,
+              "floating bar sits inside the main content area above the bottom edge");
+        check(bar.height < window.size().height * 0.2, "floating bar is compact");
+    }
     // A taller window shows the whole Overview at once, for the layout check.
     window.resize({1120, 1500});
     pumpFrames(window);
@@ -331,17 +352,15 @@ int main(int argc, char** argv)
     pumpFrames(window);
     capture("6-snaps-unavailable");
 
-    // The About dialog opens from the header.
-    View* aboutButton = find(window.contentView(), "about-button");
+    // The About dialog opens from the application menu (shown here directly,
+    // as the menu itself belongs to the desktop shell).
     const size_t windowsBefore = app.windows().size();
-    if (aboutButton) {
-        TestInput::click(window, centerOf(aboutButton));
-        pumpFrames(window);
-        check(app.windows().size() > windowsBefore, "About dialog opens");
-        for (Window* extra : app.windows()) {
-            if (extra != &window)
-                extra->grab().savePng(directory + "/12-about.png");
-        }
+    main.showAbout();
+    pumpFrames(window);
+    check(app.windows().size() > windowsBefore, "About dialog opens");
+    for (Window* extra : app.windows()) {
+        if (extra != &window)
+            extra->grab().savePng(directory + "/12-about.png");
     }
 
     // Confirm dialog for cleaning only the pip cache (user-side delete, no password).

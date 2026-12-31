@@ -3,7 +3,6 @@
 
 #include "ui/color_id.h"
 #include "ui/icon.h"
-#include "ui/keys.h"
 #include "ui/painter.h"
 #include "ui/path.h"
 #include "ui/theme.h"
@@ -88,81 +87,6 @@ void paintCheckbox(Painter& painter, const RectF& rect, bool checked, bool parti
     if (!enabled)
         border = border.withAlpha(0.5);
     painter.drawSmoothRectangle(rect, 6, fill, 1.5, border);
-}
-
-// ---------------------------------------------------------------------------
-// IconButton
-// ---------------------------------------------------------------------------
-
-IconButton::IconButton(const std::string& glyph, double size, double iconSize)
-    : m_icon(addChild<Icon>("sdc-" + glyph, iconSize))
-    , m_size(size)
-{
-    setCursorShape(CursorShape::Pointer);
-    m_icon->setColor(textAlpha(0.8));
-}
-
-void IconButton::layout()
-{
-    const SizeF hint = m_icon->sizeHint();
-    m_icon->setGeometry({std::round((geometry().width - hint.width) / 2),
-                         std::round((geometry().height - hint.height) / 2), hint.width, hint.height});
-}
-
-void IconButton::paint(Painter& painter)
-{
-    const RectF rect = localRect();
-    if (isEnabled() && (m_hovered || m_pressed))
-        painter.fillEllipse(rect, textColor(m_pressed ? 0.14 : 0.08));
-    if (hasVisibleFocus())
-        painter.strokeRoundedRect(rect, rect.width / 2, Theme::current().highlight, 2);
-}
-
-void IconButton::enabledChanged()
-{
-    m_pressed = false;
-    m_icon->setColor(isEnabled() ? textAlpha(0.8) : textAlpha(0.3));
-    requestPaint();
-}
-
-void IconButton::pointerEnter()
-{
-    m_hovered = true;
-    requestPaint();
-}
-
-void IconButton::pointerLeave()
-{
-    m_hovered = false;
-    requestPaint();
-}
-
-void IconButton::pointerPress(const PointerEvent& event)
-{
-    if (event.button != MouseButton::Left || !isEnabled())
-        return;
-    m_pressed = true;
-    requestPaint();
-}
-
-void IconButton::pointerRelease(const PointerEvent& event)
-{
-    if (!m_pressed)
-        return;
-    m_pressed = false;
-    requestPaint();
-    if (localRect().contains(event.position) && onClicked)
-        onClicked();
-}
-
-bool IconButton::keyPress(const KeyEvent& event)
-{
-    if ((event.key == key::Space || event.key == key::Return) && isEnabled()) {
-        if (onClicked)
-            onClicked();
-        return true;
-    }
-    return false;
 }
 
 // ---------------------------------------------------------------------------

@@ -6,6 +6,16 @@
   The window, sidebar, category pages, explanation cards, item rows, choice/setting drop-downs,
   confirmation dialog, progress log and toasts are drawn by the Cutefish Toolkit instead of
   Python + GTK 4 + libadwaita.
+- **Cutefish-native window layout**, following Cutefish Settings and Files: a full-height frosted
+  sidebar with the window controls at its top left, grouped navigation with coloured icon tiles
+  ("System" and "Personal"), a draggable sidebar divider, a refresh button in the sidebar's top-right
+  corner, the page title and back button in the content header, and `HeaderBackdrop` blur over
+  scrolled pages.
+- **The bottom bar floats** as a glass bar inside the main content area only, with a shadow and
+  blurred backdrop, like Cutefish's player bar.
+- **About moved to the application menu** ("About Safe Disk Cleaner") next to the desktop's Hide and
+  Quit entries, as in Cutefish Files; the About panel shows this fork's name, version and repository
+  link (`https://github.com/Nathaniel4JC/safe-disk-cleaner`).
 - **All twelve categories and their explanations are kept**: old kernels, downloaded update files,
   packages no longer needed, old Snap versions, unused Flatpak runtimes, system journal, crash reports
   and core dumps, old log files, picture previews, app caches in your home, Flatpak/Snap app caches and

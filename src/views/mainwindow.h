@@ -21,6 +21,7 @@
 
 namespace cutefish::ui {
 class AboutDialog;
+class Menu;
 class Toast;
 } // namespace cutefish::ui
 
@@ -128,6 +129,7 @@ private:
     double sidebarWidth() const;
     void setSidebarWidth(double width);
 
+    std::unique_ptr<cutefish::ui::Menu> m_menu;
     cutefish::ui::Window m_window;
     std::unique_ptr<cutefish::ui::Toast> m_toast;
     Root* m_root = nullptr;
@@ -145,7 +147,7 @@ private:
     bool m_cleaning = false;
     bool m_working = false; // cleaning or applying a setting
     std::string m_current = "overview";
-    double m_sidebarWidth = 304;
+    double m_sidebarWidth = 228;
     int m_generation = 0;
     bool m_scanWhenProgressCloses = false;
 

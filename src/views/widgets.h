@@ -34,35 +34,6 @@ std::string lower(std::string text);
 void paintCheckbox(cutefish::ui::Painter& painter, const cutefish::ui::RectF& rect, bool checked, bool partial,
                    bool enabled);
 
-// A round icon button for the header.
-class IconButton : public cutefish::ui::View
-{
-public:
-    IconButton(const std::string& glyph, double size = 32, double iconSize = 18);
-
-    cutefish::ui::SizeF sizeHint() const override { return {m_size, m_size}; }
-    bool acceptsPointer() const override { return true; }
-    bool acceptsFocus() const override { return true; }
-
-    std::function<void()> onClicked;
-
-protected:
-    void layout() override;
-    void paint(cutefish::ui::Painter& painter) override;
-    void enabledChanged() override;
-    void pointerEnter() override;
-    void pointerLeave() override;
-    void pointerPress(const cutefish::ui::PointerEvent& event) override;
-    void pointerRelease(const cutefish::ui::PointerEvent& event) override;
-    bool keyPress(const cutefish::ui::KeyEvent& event) override;
-
-private:
-    cutefish::ui::Icon* m_icon;
-    double m_size;
-    bool m_hovered = false;
-    bool m_pressed = false;
-};
-
 // A rounded card that paints its own background and holds child views.
 class Panel : public cutefish::ui::View
 {
