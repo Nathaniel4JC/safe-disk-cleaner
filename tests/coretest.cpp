@@ -990,6 +990,20 @@ static void testJournalSetting()
     check(refused, "journal limit whitelisted");
 }
 
+static void testHelperProgram()
+{
+    TempDir tmp;
+    const std::string fake = tmp.str("fake-helper");
+    writeFile(fake, "#!/bin/sh\nexit 0\n");
+    ::chmod(fake.c_str(), 0755);
+    ::setenv("SDC_HELPER", fake.c_str(), 1);
+    checkEqual(helperProgram(), std::optional<std::string>(fake), "SDC_HELPER overrides the helper path");
+    ::unsetenv("SDC_HELPER");
+    ::setenv("SDC_HELPER", tmp.str("missing").c_str(), 1);
+    check(!helperProgram() || *helperProgram() != tmp.str("missing"), "a missing SDC_HELPER is not returned");
+    ::unsetenv("SDC_HELPER");
+}
+
 static void testHumanSize()
 {
     checkEqual(humanSize(uint64_t(0)), std::string("0 bytes"), "humanSize 0");
@@ -1013,6 +1027,7 @@ int main()
     testFuzzHelper();
     testHelperMore();
     testJournalSetting();
+    testHelperProgram();
     testHumanSize();
     if (failures) {
         std::printf("%d check(s) failed\n", failures);

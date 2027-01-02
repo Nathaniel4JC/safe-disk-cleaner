@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.0.1 — 2027-01-02
+
+- **Fixed: administrator tasks were skipped with "The privileged helper is not installed"** when the
+  app had been installed with `install.sh` or the `.deb`. The installed helper path was only compiled
+  into the executable, while the lookup code lives in the core library, so the app only found a helper
+  sitting next to the binary (as in the build folder). The path is now compiled into the core library
+  too, and the lookup also checks `<prefix>/libexec/safe-disk-cleaner-helper` next to the installed
+  `<prefix>/bin/safe-disk-cleaner` and `/usr/libexec/safe-disk-cleaner-helper`.
+- Rebuilt release package: `dist/safe-disk-cleaner_2.0.1_amd64.deb`.
+
 ## 2.0.0 — 2026-12-30 (Cutefish Toolkit remake)
 
 - **Native C++20 rewrite with the [Cutefish Toolkit](https://github.com/cutefishos/cutefish-toolkit).**

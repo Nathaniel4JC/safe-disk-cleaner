@@ -32,6 +32,10 @@ add_library(safe-disk-cleaner-core STATIC
 target_include_directories(safe-disk-cleaner-core PUBLIC src)
 target_link_libraries(safe-disk-cleaner-core PUBLIC Cutefish::ToolkitBase Threads::Threads)
 target_compile_options(safe-disk-cleaner-core PRIVATE -Wall -Wextra)
+# helperProgram() lives in the core library, so the installed helper path
+# belongs here too (not only on the executable).
+target_compile_definitions(safe-disk-cleaner-core PRIVATE
+    SDC_HELPER_PATH="${CMAKE_INSTALL_FULL_LIBEXECDIR}/safe-disk-cleaner-helper")
 
 # The privileged helper, installed where the polkit policy expects it.
 add_executable(safe-disk-cleaner-helper src/helper/main.cpp)
@@ -53,8 +57,6 @@ target_compile_definitions(safe-disk-cleaner-ui PRIVATE
 add_executable(safe-disk-cleaner src/main.cpp)
 target_link_libraries(safe-disk-cleaner PRIVATE safe-disk-cleaner-ui)
 target_compile_options(safe-disk-cleaner PRIVATE -Wall -Wextra)
-target_compile_definitions(safe-disk-cleaner PRIVATE
-    SDC_HELPER_PATH="${CMAKE_INSTALL_FULL_LIBEXECDIR}/safe-disk-cleaner-helper")
 
 install(TARGETS safe-disk-cleaner RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 install(TARGETS safe-disk-cleaner-helper RUNTIME DESTINATION ${CMAKE_INSTALL_LIBEXECDIR})

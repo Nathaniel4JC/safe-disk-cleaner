@@ -5,7 +5,8 @@ namespace version {
 
 // CMakeLists.txt reads the version from this file.
 // 2.0.0: native remake with the Cutefish Toolkit.
-const char* const kVersion = "2.0.0";
+// 2.0.1: fixes finding the installed root helper.
+const char* const kVersion = "2.0.1";
 
 const char* const kName = "Safe Disk Cleaner";
 const char* const kAuthor = "cyb3rl00m";

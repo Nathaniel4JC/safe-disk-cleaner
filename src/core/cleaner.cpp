@@ -264,14 +264,23 @@ std::optional<std::string> helperProgram()
     std::error_code error;
     const auto self = std::filesystem::read_symlink("/proc/self/exe", error);
     if (!error) {
+        // Beside the executable (build folder, AppImage-style layouts).
         const auto beside = self.parent_path() / "safe-disk-cleaner-helper";
         if (::access(beside.c_str(), X_OK) == 0)
             return beside.string();
+        // The installed layout: <prefix>/bin/safe-disk-cleaner pairs with
+        // <prefix>/libexec/safe-disk-cleaner-helper.
+        const auto inPrefix = self.parent_path().parent_path() / "libexec" / "safe-disk-cleaner-helper";
+        if (::access(inPrefix.c_str(), X_OK) == 0)
+            return inPrefix.string();
     }
 #ifdef SDC_HELPER_PATH
     if (::access(SDC_HELPER_PATH, X_OK) == 0)
         return std::string(SDC_HELPER_PATH);
 #endif
+    // Last resort: the polkit policy's standard location.
+    if (::access("/usr/libexec/safe-disk-cleaner-helper", X_OK) == 0)
+        return std::string("/usr/libexec/safe-disk-cleaner-helper");
     return std::nullopt;
 }
 
